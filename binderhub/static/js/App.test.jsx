@@ -31,6 +31,17 @@ test("renders loading page", () => {
   expect(screen.queryByText(/Launching your Binder/)).toBeInTheDocument();
 });
 
+test("links directly to the nbviewer directory for a branch with a slash", () => {
+  const { hook } = memoryLocation({
+    path: "/v2/gh/user/repo/feature%2Fpreview",
+  });
+  render(<App routerHook={hook} />);
+  expect(screen.getByTestId("nbviewer-iframe")).toHaveAttribute(
+    "src",
+    "https://nbviewer.jupyter.org/github/user/repo/tree/feature%2Fpreview/",
+  );
+});
+
 test("renders loading page with trailing slash", () => {
   const { hook } = memoryLocation({ path: "/v2/gh/user/repo/main/" });
   render(<App routerHook={hook} />);

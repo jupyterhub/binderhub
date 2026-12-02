@@ -29,7 +29,8 @@ export function NBViewerIFrame({ spec }) {
   if (filePath) {
     url = `https://nbviewer.jupyter.org/github/${org}/${repo}/blob/${ref}/${filePath}`;
   } else {
-    url = `https://nbviewer.jupyter.org/github/${org}/${repo}/tree/${ref}`;
+    // The directory redirect decodes escaped slashes in branch names.
+    url = `https://nbviewer.jupyter.org/github/${org}/${repo}/tree/${ref}/`;
   }
 
   return (
