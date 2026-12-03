@@ -132,11 +132,11 @@ class Launcher(LoggingConfigurable):
                 else:
                     raise
 
-    async def get_user_data(self, username):
-        resp = await self.api_request(
-            f"users/{username}",
-            method="GET",
-        )
+    async def get_user_data(self, username, *, include_stopped_servers=False):
+        url = f"users/{username}"
+        if include_stopped_servers:
+            url += "?include_stopped_servers=1"
+        resp = await self.api_request(url, method="GET")
         body = json.loads(resp.body.decode("utf-8"))
         return body
 
@@ -222,8 +222,10 @@ class Launcher(LoggingConfigurable):
                 )
         elif self.named_server_limit_per_user > 0:
             # authentication is enabled with named servers
-            # check if user has already reached to the limit of named servers
-            user_data = await self.get_user_data(escaped_username)
+            # Stopped named servers count towards the Hub's limit until deleted.
+            user_data = await self.get_user_data(
+                escaped_username, include_stopped_servers=True
+            )
             len_named_spawners = len([s for s in user_data["servers"] if s != ""])
             if self.named_server_limit_per_user <= len_named_spawners:
                 raise web.HTTPError(
