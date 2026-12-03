@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./LoadingIndicator.css";
 import { PROGRESS_STATES } from "./Progress.jsx";
 /**
@@ -27,9 +27,13 @@ const HELP_MESSAGES = [
  */
 export function LoadingIndicator({ progressState }) {
   const [currentMessage, setCurrentMessage] = useState(HELP_MESSAGES[0]);
+  const messageRef = useRef(null);
 
   useEffect(() => {
     const intervalId = setInterval(() => {
+      if (messageRef.current?.matches(":hover, :focus-within")) {
+        return;
+      }
       const newMessage =
         HELP_MESSAGES[Math.floor(Math.random() * HELP_MESSAGES.length)];
       setCurrentMessage(newMessage);
@@ -52,7 +56,10 @@ export function LoadingIndicator({ progressState }) {
         <>
           <h4>Launching your Binder...</h4>
           <div>
-            <p dangerouslySetInnerHTML={{ __html: currentMessage }}></p>
+            <p
+              ref={messageRef}
+              dangerouslySetInnerHTML={{ __html: currentMessage }}
+            />
           </div>
         </>
       )}
