@@ -2,13 +2,34 @@
 
 import json
 import time
+from unittest.mock import Mock
 from urllib.parse import quote
 
 import jwt
 import pytest
 from bs4 import BeautifulSoup
+from tornado.httputil import HTTPHeaders, HTTPServerRequest, RequestStartLine
+from tornado.web import Application
+
+from binderhub.base import BaseHandler
 
 from .utils import async_requests
+
+
+@pytest.mark.parametrize(
+    "value, expected", [("", ""), ("/", "/"), ("/public", "/public/")]
+)
+def test_callable_badge_base_url(value, expected):
+    app = Application(
+        auth_enabled=False,
+        badge_base_url=lambda handler: handler.request.headers["X-Public-Base"],
+    )
+    request = HTTPServerRequest(
+        start_line=RequestStartLine("GET", "/", "HTTP/1.1"),
+        headers=HTTPHeaders({"Host": "member.example", "X-Public-Base": value}),
+        connection=Mock(),
+    )
+    assert BaseHandler(app, request).get_badge_base_url() == expected
 
 
 @pytest.mark.parametrize(

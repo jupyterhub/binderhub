@@ -184,7 +184,7 @@ class BaseHandler(HubOAuthenticated, web.RequestHandler):
         if callable(badge_base_url):
             badge_base_url = badge_base_url(self)
             # Make sure the url has a trailing slash
-            if not badge_base_url.endswith("/"):
+            if badge_base_url and not badge_base_url.endswith("/"):
                 badge_base_url += "/"
         return badge_base_url
 

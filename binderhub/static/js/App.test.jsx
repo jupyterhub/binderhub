@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { App } from "./App";
 import { memoryLocation } from "wouter/memory-location";
@@ -10,6 +11,26 @@ test("render Homepage", () => {
       /Turn a Git repo into a collection of interactive notebooks/,
     ),
   ).toBeInTheDocument();
+});
+
+test("uses the configured badge base URL for sharing", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(
+    screen.getByRole("textbox", { name: "Enter repository URL" }),
+    "teaching/notes",
+  );
+
+  const shareUrl = "https://public.example/binder/v2/gh/teaching/notes/HEAD";
+  expect(screen.getByTestId("launch-url")).toHaveTextContent(shareUrl);
+  await user.click(
+    screen.getByText("show", { selector: '[aria-controls="badge-container"]' }),
+  );
+  expect(
+    screen.getByText(
+      `[![Binder](https://public.example/binder/badge_logo.svg)](${shareUrl})`,
+    ),
+  ).toBeVisible();
 });
 
 test("render About page", () => {

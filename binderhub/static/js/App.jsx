@@ -44,9 +44,9 @@ export const PROVIDERS = PAGE_CONFIG.repoProviders;
 
 export const BASE_URL = new URL(PAGE_CONFIG.baseUrl, window.location.href);
 
-export const PUBLIC_BASE_URL = PAGE_CONFIG.publicBaseUrl
-  ? new URL(BASE_URL)
-  : new URL(PAGE_CONFIG.baseUrl, window.location.href);
+export const PUBLIC_BASE_URL = PAGE_CONFIG.badgeBaseUrl
+  ? new URL(PAGE_CONFIG.badgeBaseUrl, window.location.origin)
+  : BASE_URL;
 
 const BUILD_TOKEN = PAGE_CONFIG.buildToken;
 
