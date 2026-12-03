@@ -222,12 +222,20 @@ class Launcher(LoggingConfigurable):
                 )
         elif self.named_server_limit_per_user > 0:
             # authentication is enabled with named servers
-            # Stopped named servers count towards the Hub's limit until deleted.
             user_data = await self.get_user_data(
                 escaped_username, include_stopped_servers=True
             )
-            len_named_spawners = len([s for s in user_data["servers"] if s != ""])
-            if self.named_server_limit_per_user <= len_named_spawners:
+            servers = user_data["servers"]
+            # A stopped server still occupies a slot, but can reuse its own.
+            requested = servers.get(server_name)
+            restarting = requested is not None and not (
+                requested.get("ready") or requested.get("pending")
+            )
+            len_named_spawners = len([s for s in servers if s != ""])
+            if (
+                not restarting
+                and self.named_server_limit_per_user <= len_named_spawners
+            ):
                 raise web.HTTPError(
                     409,
                     "User {} already has the maximum of {} named servers."
