@@ -4,6 +4,7 @@ from urllib.parse import quote
 
 import pytest
 from tornado.ioloop import IOLoop
+from traitlets.config import Config
 
 from binderhub.repoproviders import (
     CKANProvider,
@@ -683,3 +684,57 @@ def test_detect_regex(provider, repo, expected_spec):
         return
     repo = match.group("repo")
     assert repo == expected_spec
+
+
+@pytest.mark.parametrize("provider", [GitHubRepoProvider, GitLabRepoProvider])
+def test_display_config_default_hostname(provider):
+    assert provider.get_display_config(Config()) == provider.display_config
+
+
+@pytest.mark.parametrize(
+    "provider, display_name",
+    [
+        (GitHubRepoProvider, "GitHub (git.example-host.org)"),
+        (GitLabRepoProvider, "GitLab (git.example-host.org)"),
+    ],
+)
+def test_display_config_custom_hostname(provider, display_name):
+    config = Config({provider.__name__: {"hostname": "git.example-host.org"}})
+    display_config = provider.get_display_config(config)
+
+    assert display_config["displayName"] == display_name
+    assert display_config["id"] == provider.display_config["id"]
+    assert "https://git.example-host.org/" in display_config["repo"]["placeholder"]
+
+    detect_regex = _js_regex(display_config["detect"]["regex"])
+    for repo in ("https://git.example-host.org/org/repo/", "org/repo"):
+        assert detect_regex.match(repo).group("repo") == "org/repo"
+    # the dots in the hostname only match dots
+    other = "https://gitxexample-host.org/org/repo"
+    assert detect_regex.match(other).group("repo") == other
+
+    # the class-level defaults are shared, so they must not change
+    assert "example-host" not in str(provider.display_config)
+
+
+def test_display_config_hostname_contained_in_default():
+    config = Config({"GitLabRepoProvider": {"hostname": "lab.com"}})
+    display_config = GitLabRepoProvider.get_display_config(config)
+    assert display_config["displayName"] == "GitLab (lab.com)"
+
+
+def test_display_config_gist_ignores_github_hostname():
+    config = Config({"GitHubRepoProvider": {"hostname": "git.example.org"}})
+    assert (
+        GistRepoProvider.get_display_config(config) == GistRepoProvider.display_config
+    )
+
+
+def test_display_config_subclass_override():
+    """A subclass that sets its own display_config keeps it as it is"""
+
+    class CustomProvider(GitLabRepoProvider):
+        hostname = "git.example.org"
+        display_config = {"displayName": "My GitLab", "id": "gl"}
+
+    assert CustomProvider.get_display_config(Config()) == CustomProvider.display_config
