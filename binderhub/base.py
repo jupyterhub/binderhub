@@ -1,5 +1,6 @@
 """Base classes for request handlers"""
 
+import inspect
 import json
 import urllib.parse
 
@@ -21,10 +22,13 @@ class BaseHandler(HubOAuthenticated, web.RequestHandler):
         if self.settings["auth_enabled"]:
             self.hub_auth = HubOAuth.instance(config=self.settings["traitlets_config"])
 
-    def prepare(self):
-        super().prepare()
-        # check request ips early on all handlers
+    async def prepare(self):
+        f = super().prepare()
+        if inspect.isawaitable(f):
+            await f
+        # check request bans early on all handlers
         self.check_request_ip()
+        await self.check_request_ban()
 
     skip_check_request_ip = False
 
@@ -33,6 +37,7 @@ class BaseHandler(HubOAuthenticated, web.RequestHandler):
         ban_networks = self.settings.get("ban_networks")
         if self.skip_check_request_ip or not ban_networks:
             return
+
         request_ip = self.request.remote_ip
         match = ip_in_networks(
             request_ip,
@@ -45,6 +50,18 @@ class BaseHandler(HubOAuthenticated, web.RequestHandler):
                 f"Blocking request from {request_ip} matching banned network {network_spec}: {message}"
             )
             raise web.HTTPError(403, f"Requests from {message} are not allowed")
+
+    async def check_request_ban(self):
+        """Check check_request_ban callable"""
+        check_request_ban = self.settings.get("check_request_ban")
+        if self.skip_check_request_ip or not check_request_ban:
+            return
+
+        request_ip = self.request.remote_ip
+        reason = await check_request_ban(ip=request_ip)
+        if reason:
+            app_log.warning(f"Blocking request from {request_ip}: {reason}")
+            raise web.HTTPError(403, "Request not allowed")
 
     def token_origin(self):
         """Compute the origin used by build tokens
