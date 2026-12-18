@@ -169,6 +169,8 @@ pyyaml==6.0.4
     # via
     #   jupyter-events
     #   kubernetes
+redis==8.2.1
+    # via -r helm-chart/images/binderhub/requirements.in
 referencing==0.37.0
     # via
     #   jsonschema

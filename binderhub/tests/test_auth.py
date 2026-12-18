@@ -64,6 +64,7 @@ async def test_auth(app, path, authenticated, use_session):
 
 
 @skip_remote
+@pytest.mark.parametrize("ban_method", ["ban_networks", "check_request_ban"])
 @pytest.mark.parametrize(
     "path, banned, prefixlen, status",
     [
@@ -81,37 +82,64 @@ async def test_auth(app, path, authenticated, use_session):
             24,
             403,
         ),
-        # ban_networks shouldn't affect health endpoint
+        # ban checks shouldn't affect health endpoint
         ("/health", True, 32, (200, 503)),
         ("/health", False, 24, (200, 503)),
     ],
 )
-async def test_ban_networks(request, app, use_session, path, banned, prefixlen, status):
+async def test_ban_networks(
+    request, app, use_session, ban_method, path, banned, prefixlen, status
+):
     url = f"{app.url}{path}"
-    ban_networks = {
-        "255.255.255.255/32": "255.x",
-        "1.0.0.0/8": "1.x",
-    }
+
     local_net = [
         str(ipaddress.ip_network("127.0.0.1").supernet(new_prefix=prefixlen)),
         str(ipaddress.ip_network("::1").supernet(new_prefix=prefixlen)),
     ]
 
-    if banned:
-        for net in local_net:
-            ban_networks[net] = "local"
+    if ban_method == "ban_networks":
+        ban_networks = {
+            "255.255.255.255/32": "255.x",
+            "1.0.0.0/8": "1.x",
+        }
+        if banned:
+            for net in local_net:
+                ban_networks[net] = "local"
+        check_request_ban = None
+        ban_message = "Requests from local are not allowed"
+    else:
+        # To test check_request_ban we disable ban_networks and
+        # reimplement it using a custom callable
+        ban_networks = {}
+
+        async def check_request_ban_callable(*, ip, **kwargs):
+            ipaddr = ipaddress.ip_address(ip)
+            if ipaddr in ipaddress.ip_network("255.255.255.255/32"):
+                return "255.x"
+            if ipaddr in ipaddress.ip_network("1.0.0.0/8"):
+                return "1.x"
+            if banned:
+                for net in local_net:
+                    if ipaddr in ipaddress.ip_network(net):
+                        return "local"
+
+        check_request_ban = check_request_ban_callable
+        ban_message = "Request not allowed"
 
     # pass through trait validators on app
     app.ban_networks = ban_networks
+    app.check_request_ban = check_request_ban
 
     def reset():
         app.ban_networks = {}
+        app.check_request_ban = None
 
     request.addfinalizer(reset)
     with mock.patch.dict(
         app.tornado_app.settings,
         {
             "ban_networks": app.ban_networks,
+            "check_request_ban": app.check_request_ban,
         },
     ):
         r = await async_requests.get(url)
@@ -121,10 +149,11 @@ async def test_ban_networks(request, app, use_session, path, banned, prefixlen, 
         # allow container of statuses
         assert r.status_code in status
 
-    ban_message = "Requests from local are not allowed"
     if status == 403:
         # check error message on 403
         assert ban_message in r.text
+        if ban_method != "ban_networks":
+            assert "local" not in r.text
 
     if banned and path.startswith("/build"):
         # /build/ is event-stream, so allow connecting with status 200
@@ -140,3 +169,51 @@ async def test_ban_networks(request, app, use_session, path, banned, prefixlen, 
         assert event["phase"] == "failed"
         assert event["status_code"] == 403
         assert ban_message in event["message"]
+
+
+@skip_remote
+@pytest.mark.parametrize(
+    "network_banned, callable_banned, status",
+    [
+        (False, False, 200),
+        (True, False, 403),
+        (False, True, 403),
+        (True, True, 403),
+    ],
+)
+async def test_ban_networks_and_check_request_ban(
+    request, app, use_session, network_banned, callable_banned, status
+):
+    url = f"{app.url}/"
+    ban_networks = {}
+    if network_banned:
+        ban_networks = {
+            "127.0.0.1/32": "local",
+            "::1/128": "local",
+        }
+
+    async def check_request_ban(*, ip, **kwargs):
+        if callable_banned:
+            return "callable banned"
+        return None
+
+    app.ban_networks = ban_networks
+    app.check_request_ban = check_request_ban
+
+    def reset():
+        app.ban_networks = {}
+        app.check_request_ban = None
+
+    request.addfinalizer(reset)
+    with mock.patch.dict(
+        app.tornado_app.settings,
+        {
+            "ban_networks": app.ban_networks,
+            "check_request_ban": app.check_request_ban,
+        },
+    ):
+        r = await async_requests.get(url)
+    assert r.status_code == status
+    if status == 403 and not network_banned:
+        assert "Request not allowed" in r.text
+        assert "callable banned" not in r.text
