@@ -672,6 +672,13 @@ class BinderHub(Application):
 
         return proposal.value
 
+    def get_repo_provider_display_configs(self):
+        """Return the display settings of each repo provider, by provider id"""
+        return {
+            provider_id: provider.get_display_config(self.config)
+            for provider_id, provider in self.repo_providers.items()
+        }
+
     concurrent_build_limit = Integer(
         32, config=True, help="""The number of concurrent builds to allow."""
     )
@@ -989,6 +996,7 @@ class BinderHub(Application):
                 "per_repo_quota": self.per_repo_quota,
                 "per_repo_quota_higher": self.per_repo_quota_higher,
                 "repo_providers": self.repo_providers,
+                "repo_provider_display_configs": self.get_repo_provider_display_configs(),
                 "launch_quota": launch_quota,
                 "rate_limiter": RateLimiter(parent=self),
                 "use_registry": self.use_registry,
@@ -1038,7 +1046,6 @@ class BinderHub(Application):
                     (
                         rf"/v2/({provider_id})/(.+)",
                         RepoLaunchUIHandler,
-                        {"repo_provider": self.repo_providers[provider_id]},
                     )
                 ]
             handlers += [

@@ -118,6 +118,14 @@ class RepoProvider(LoggingConfigurable):
 
     display_config = {}
 
+    @classmethod
+    def get_display_config(cls, config):
+        """Return the settings the UI needs to show this provider.
+
+        Override this if they depend on `config`, the traitlets config of the application.
+        """
+        return cls.display_config
+
     git_credentials = Unicode(
         "",
         help="""
@@ -714,6 +722,26 @@ class GitRepoProvider(RepoProvider):
         return self.repo
 
 
+def _display_config_for_hostname(provider_class, config, example_repo):
+    """Return a provider's display_config, adapted to a custom hostname"""
+    display_config = provider_class.display_config
+    # hostname is only known to instances, the spec is a placeholder
+    hostname = provider_class(config=config, spec="user/repo/HEAD").hostname
+    if f"//{hostname}/" in display_config["detect"]["regex"]:
+        return display_config
+
+    name = display_config["displayName"]
+    return {
+        **display_config,
+        "displayName": f"{name} ({hostname})",
+        "detect": {"regex": rf"^(https?://{re.escape(hostname)}/)?(?<repo>.*[^/])/?"},
+        "repo": {
+            **display_config["repo"],
+            "placeholder": f"example: {example_repo} or https://{hostname}/{example_repo}",
+        },
+    }
+
+
 class GitLabRepoProvider(RepoProvider):
     """GitLab provider.
 
@@ -794,6 +822,13 @@ class GitLabRepoProvider(RepoProvider):
         if self.private_token:
             return rf"username=binderhub\npassword={self.private_token}"
         return ""
+
+    @classmethod
+    def get_display_config(cls, config):
+        if cls.display_config is not GitLabRepoProvider.display_config:
+            # a subclass with its own settings, e.g. Gist
+            return cls.display_config
+        return _display_config_for_hostname(cls, config, "group/project")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -951,6 +986,13 @@ class GitHubRepoProvider(RepoProvider):
             else:
                 return rf"username={self.access_token}\npassword=x-oauth-basic"
         return ""
+
+    @classmethod
+    def get_display_config(cls, config):
+        if cls.display_config is not GitHubRepoProvider.display_config:
+            # a subclass with its own settings, e.g. Gist
+            return cls.display_config
+        return _display_config_for_hostname(cls, config, "user/repo")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

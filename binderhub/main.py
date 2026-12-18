@@ -24,16 +24,14 @@ class UIHandler(BaseHandler):
 
     @authenticated
     def get(self):
-        repoproviders_display_config = [
-            repo_provider_class.display_config
-            for repo_provider_class in self.settings["repo_providers"].values()
-        ]
         self.page_config |= {
             "baseUrl": self.settings["base_url"],
             "badgeBaseUrl": self.get_badge_base_url(),
             "logoUrl": self.static_url("logo.svg"),
             "logoWidth": "320px",
-            "repoProviders": repoproviders_display_config,
+            "repoProviders": list(
+                self.settings["repo_provider_display_configs"].values()
+            ),
             "aboutMessage": self.settings["about_message"],
             "bannerHtml": self.settings["banner_message"],
             "binderVersion": binder_version,
@@ -54,10 +52,6 @@ class RepoLaunchUIHandler(UIHandler):
     Forwards to UIHandler, but puts out an opengraph_title for social previews
     """
 
-    def initialize(self, repo_provider):
-        self.repo_provider = repo_provider
-        return super().initialize()
-
     spec_prefix = "/v2/"
 
     @authenticated
@@ -74,9 +68,8 @@ class RepoLaunchUIHandler(UIHandler):
             algorithm="HS256",
         )
         self.page_config["buildToken"] = build_token
-        self.opengraph_title = (
-            f"{self.repo_provider.display_config['displayName']}: {spec}"
-        )
+        display_config = self.settings["repo_provider_display_configs"][provider_id]
+        self.opengraph_title = f"{display_config['displayName']}: {spec}"
         return super().get()
 
 
