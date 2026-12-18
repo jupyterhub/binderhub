@@ -617,7 +617,7 @@ class BinderHub(Application):
         return os.environ.get("BUILD_NAMESPACE", "default")
 
     build_image = Unicode(
-        "quay.io/jupyterhub/repo2docker:2024.07.0",
+        "quay.io/jupyterhub/repo2docker:2026.12.0",
         help="""
         DEPRECATED: Use c.KubernetesBuildExecutor.build_image
 
