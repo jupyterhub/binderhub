@@ -273,6 +273,13 @@ class BuildHandler(BaseHandler):
             self._record_rejected_build(reason="banned_ip")
             raise
 
+    async def check_request_ban(self):
+        try:
+            await super().check_request_ban()
+        except HTTPError:
+            self._record_rejected_build(reason="banned_request")
+            raise
+
     def check_rate_limit(self):
         try:
             super().check_rate_limit()
@@ -297,7 +304,7 @@ class BuildHandler(BaseHandler):
         BUILDS_REJECTED.labels(reason=reason, spec=spec, user_agent=user_agent).inc()
 
     async def prepare(self):
-        super().prepare()
+        await super().prepare()
 
         # check Accept header to make sure it's a real EventSource request
         accept_header = self.request.headers.get("Accept", "")

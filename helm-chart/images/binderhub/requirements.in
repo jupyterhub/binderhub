@@ -22,4 +22,6 @@ kubernetes==9.*
 # which is a problem as its an absolute path.
 #
 pycurl
+# mybinder-like deployments which use redis for abuse tracking
+redis
 -r ../../../requirements.txt
