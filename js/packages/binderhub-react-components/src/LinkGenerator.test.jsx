@@ -33,6 +33,61 @@ function TestLinkGeneratorWrapper() {
 }
 
 describe("LinkGenerator", () => {
+  it("splits a pasted GitHub notebook link into editable fields", async () => {
+    const user = userEvent.setup();
+    render(<TestLinkGeneratorWrapper />);
+    await user.click(screen.getByRole("button", { name: "URL" }));
+    await user.type(screen.getByLabelText("URL to open"), "/rstudio");
+    const repo = screen.getByLabelText("Enter repository URL");
+    await user.click(repo);
+    await user.paste(
+      "https://github.com/org/project/blob/v1.2/docs/my%20demo.ipynb?plain=1#L3",
+    );
+    expect(repo).toHaveValue("org/project");
+    expect(
+      screen.getByLabelText("Git ref (branch, tag, or commit)"),
+    ).toHaveValue("v1.2");
+    const file = screen.getByLabelText("File to open (in JupyterLab)");
+    expect(file).toHaveValue("docs/my demo.ipynb");
+    expect(screen.getByTestId("launch-url").textContent).toBe(
+      "https://example.org/v2/gh/org/project/v1.2?urlpath=%2Fdoc%2Ftree%2Fdocs%2Fmy+demo.ipynb",
+    );
+    await user.clear(file);
+    expect(screen.getByTestId("launch-url").textContent).toBe(
+      "https://example.org/v2/gh/org/project/v1.2",
+    );
+  });
+
+  it("uses a pasted GitHub tree ref and leaves plain repository pastes alone", async () => {
+    const user = userEvent.setup();
+    render(<TestLinkGeneratorWrapper />);
+    const repo = screen.getByLabelText("Enter repository URL");
+    await user.click(repo);
+    await user.paste("https://github.com/org/project/tree/main");
+    expect(screen.getByTestId("launch-url").textContent).toBe(
+      "https://example.org/v2/gh/org/project/main",
+    );
+    await user.clear(repo);
+    await user.paste("https://github.com/org/other");
+    expect(screen.getByTestId("launch-url").textContent).toBe(
+      "https://example.org/v2/gh/org/other/main",
+    );
+  });
+
+  it("does not split GitHub links for another provider", async () => {
+    const user = userEvent.setup();
+    render(<TestLinkGeneratorWrapper />);
+    await user.click(screen.getByRole("button", { name: "Zenodo DOI" }));
+    const repo = screen.getByLabelText("Enter repository URL");
+    const link = "https://github.com/org/project/blob/main/test.ipynb";
+    await user.click(repo);
+    await user.paste(link);
+    expect(repo).toHaveValue(link);
+    expect(screen.getByLabelText("File to open (in JupyterLab)")).toHaveValue(
+      "",
+    );
+  });
+
   it("updates launch-url from repo, ref and file", async () => {
     const user = userEvent.setup();
     render(<TestLinkGeneratorWrapper />);
