@@ -47,7 +47,7 @@ function ProviderSelector({
   );
 }
 
-function UrlSelector({ setUrlPath }) {
+function UrlSelector({ kindId, setKindId, path, setPath, setUrlPath }) {
   const KINDS = [
     {
       id: "file",
@@ -66,16 +66,12 @@ function UrlSelector({ setUrlPath }) {
     },
   ];
 
-  const [kind, setKind] = useState(KINDS[0]);
-  const [path, setPath] = useState("");
+  const kind = KINDS.find((item) => item.id === kindId);
 
+  const urlPath = path ? kind.getUrlPath(path) : "";
   useEffect(() => {
-    if (path) {
-      setUrlPath(kind.getUrlPath(path));
-    } else {
-      setUrlPath("");
-    }
-  }, [kind, path]);
+    setUrlPath(urlPath);
+  }, [urlPath, setUrlPath]);
 
   return (
     <>
@@ -89,6 +85,7 @@ function UrlSelector({ setUrlPath }) {
           id="path"
           name="path"
           placeholder={kind.placeholder}
+          value={path}
           onChange={(e) => setPath(e.target.value)}
         />
         <button
@@ -104,7 +101,7 @@ function UrlSelector({ setUrlPath }) {
             <li key={k.id}>
               <button
                 className="dropdown-item"
-                onClick={() => setKind(k)}
+                onClick={() => setKindId(k.id)}
                 type="button"
               >
                 {k.displayName}
@@ -153,6 +150,48 @@ export function LinkGenerator({
   const [badgeType, setBadgeType] = useState("md"); // Options are md and rst
   const [badgeVisible, setBadgeVisible] = useState(false);
 
+  const [repoInput, setRepoInput] = useState(repo);
+  const [kindId, setKindId] = useState("file");
+  const [path, setPath] = useState("");
+
+  function pasteRepository(event) {
+    const { selectionStart, selectionEnd, value } = event.currentTarget;
+    if (
+      selectedProvider.id !== "gh" ||
+      selectionStart !== 0 ||
+      selectionEnd !== value.length
+    ) {
+      return;
+    }
+
+    // GitHub blob links don't delimit refs containing slashes. Treat the
+    // first segment as the ref and let the user edit the resulting fields.
+    const link = event.clipboardData.getData("text/plain").trim();
+    if (!/^https?:\/\/github\.com\//i.test(link)) return;
+    const [, owner, name, view, ref, ...rest] = new URL(link).pathname.split(
+      "/",
+    );
+    if (!owner || !name || !ref) return;
+
+    const file = rest.join("/");
+    // A tree link to a directory is not a link to a file.
+    if (!(view === "blob" && file) && !(view === "tree" && !file)) return;
+
+    let decodedPath;
+    try {
+      decodedPath = decodeURI(file);
+    } catch {
+      return; // Leave malformed escapes to normal text input.
+    }
+    const repository = owner + "/" + name;
+    event.preventDefault();
+    setRepoInput(repository);
+    setRepo(repository);
+    setReference(ref);
+    setKindId("file");
+    setPath(decodedPath);
+  }
+
   let launchUrl = "";
   let badgeMarkup = "";
 
@@ -193,8 +232,11 @@ export function LinkGenerator({
             placeholder={selectedProvider.repo.placeholder}
             disabled={isLaunching}
             aria-label="Enter repository URL"
+            value={repoInput}
+            onPaste={pasteRepository}
             onChange={(e) => {
               let repo = e.target.value;
+              setRepoInput(repo);
               if (selectedProvider.detect && selectedProvider.detect.regex) {
                 // repo value *must* be detected by this regex, or it is not valid yet
                 const re = new RegExp(selectedProvider.detect.regex);
@@ -223,6 +265,7 @@ export function LinkGenerator({
               type="text"
               id="ref"
               name="ref"
+              value={reference}
               disabled={!selectedProvider.ref.enabled || isLaunching}
               placeholder={
                 (selectedProvider.ref.enabled &&
@@ -236,7 +279,13 @@ export function LinkGenerator({
           </div>
         </div>
         <div className="col-5">
-          <UrlSelector setUrlPath={setUrlPath} />
+          <UrlSelector
+            kindId={kindId}
+            setKindId={setKindId}
+            path={path}
+            setPath={setPath}
+            setUrlPath={setUrlPath}
+          />
         </div>
         <div className="col-2">
           <button
